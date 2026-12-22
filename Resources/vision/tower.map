@@ -1,0 +1,113 @@
+size 378778624
+v.patch 16384 3145728 v.patch_embd.weight v.patch_embd.weight.1
+v.emb_norm 3162112 2048 v.embedding_norm.weight
+v0.op_norm 3164160 2048 v.blk.0.ln1.weight
+v0.ffn_norm 3166208 2048 v.blk.0.ln2.weight
+v0.in_proj 3168256 6291456 v.blk.0.conv2d_in_proj.weight
+v0.conv_w 9459712 18432 v.blk.0.conv2d_spatial.weight
+v0.out_proj 9478144 2097152 v.blk.0.conv2d_out_proj.weight
+v0.w13 11575296 10485760 v.blk.0.ffn_gate.weight v.blk.0.ffn_up.weight
+v0.w2 22061056 5242880 v.blk.0.ffn_down.weight
+v1.op_norm 27303936 2048 v.blk.1.ln1.weight
+v1.ffn_norm 27305984 2048 v.blk.1.ln2.weight
+v1.in_proj 27308032 6291456 v.blk.1.conv2d_in_proj.weight
+v1.conv_w 33599488 18432 v.blk.1.conv2d_spatial.weight
+v1.out_proj 33617920 2097152 v.blk.1.conv2d_out_proj.weight
+v1.w13 35715072 10485760 v.blk.1.ffn_gate.weight v.blk.1.ffn_up.weight
+v1.w2 46200832 5242880 v.blk.1.ffn_down.weight
+v2.op_norm 51443712 2048 v.blk.2.ln1.weight
+v2.ffn_norm 51445760 2048 v.blk.2.ln2.weight
+v2.qkv 51447808 4194304 v.blk.2.attn_q.weight v.blk.2.attn_k.weight v.blk.2.attn_v.weight
+v2.q_norm 55642112 128 v.blk.2.attn_q_norm.weight
+v2.k_norm 55642368 128 v.blk.2.attn_k_norm.weight
+v2.o_proj 55642624 2097152 v.blk.2.attn_out.weight
+v2.w13 57739776 10485760 v.blk.2.ffn_gate.weight v.blk.2.ffn_up.weight
+v2.w2 68225536 5242880 v.blk.2.ffn_down.weight
+v3.op_norm 73468416 2048 v.blk.3.ln1.weight
+v3.ffn_norm 73470464 2048 v.blk.3.ln2.weight
+v3.in_proj 73472512 6291456 v.blk.3.conv2d_in_proj.weight
+v3.conv_w 79763968 18432 v.blk.3.conv2d_spatial.weight
+v3.out_proj 79782400 2097152 v.blk.3.conv2d_out_proj.weight
+v3.w13 81879552 10485760 v.blk.3.ffn_gate.weight v.blk.3.ffn_up.weight
+v3.w2 92365312 5242880 v.blk.3.ffn_down.weight
+v4.op_norm 97608192 2048 v.blk.4.ln1.weight
+v4.ffn_norm 97610240 2048 v.blk.4.ln2.weight
+v4.qkv 97612288 4194304 v.blk.4.attn_q.weight v.blk.4.attn_k.weight v.blk.4.attn_v.weight
+v4.q_norm 101806592 128 v.blk.4.attn_q_norm.weight
+v4.k_norm 101806848 128 v.blk.4.attn_k_norm.weight
+v4.o_proj 101807104 2097152 v.blk.4.attn_out.weight
+v4.w13 103904256 10485760 v.blk.4.ffn_gate.weight v.blk.4.ffn_up.weight
+v4.w2 114390016 5242880 v.blk.4.ffn_down.weight
+v5.op_norm 119632896 2048 v.blk.5.ln1.weight
+v5.ffn_norm 119634944 2048 v.blk.5.ln2.weight
+v5.in_proj 119636992 6291456 v.blk.5.conv2d_in_proj.weight
+v5.conv_w 125928448 18432 v.blk.5.conv2d_spatial.weight
+v5.out_proj 125946880 2097152 v.blk.5.conv2d_out_proj.weight
+v5.w13 128044032 10485760 v.blk.5.ffn_gate.weight v.blk.5.ffn_up.weight
+v5.w2 138529792 5242880 v.blk.5.ffn_down.weight
+v6.op_norm 143772672 2048 v.blk.6.ln1.weight
+v6.ffn_norm 143774720 2048 v.blk.6.ln2.weight
+v6.qkv 143776768 4194304 v.blk.6.attn_q.weight v.blk.6.attn_k.weight v.blk.6.attn_v.weight
+v6.q_norm 147971072 128 v.blk.6.attn_q_norm.weight
+v6.k_norm 147971328 128 v.blk.6.attn_k_norm.weight
+v6.o_proj 147971584 2097152 v.blk.6.attn_out.weight
+v6.w13 150068736 10485760 v.blk.6.ffn_gate.weight v.blk.6.ffn_up.weight
+v6.w2 160554496 5242880 v.blk.6.ffn_down.weight
+v7.op_norm 165797376 2048 v.blk.7.ln1.weight
+v7.ffn_norm 165799424 2048 v.blk.7.ln2.weight
+v7.in_proj 165801472 6291456 v.blk.7.conv2d_in_proj.weight
+v7.conv_w 172092928 18432 v.blk.7.conv2d_spatial.weight
+v7.out_proj 172111360 2097152 v.blk.7.conv2d_out_proj.weight
+v7.w13 174208512 10485760 v.blk.7.ffn_gate.weight v.blk.7.ffn_up.weight
+v7.w2 184694272 5242880 v.blk.7.ffn_down.weight
+v8.op_norm 189937152 2048 v.blk.8.ln1.weight
+v8.ffn_norm 189939200 2048 v.blk.8.ln2.weight
+v8.qkv 189941248 4194304 v.blk.8.attn_q.weight v.blk.8.attn_k.weight v.blk.8.attn_v.weight
+v8.q_norm 194135552 128 v.blk.8.attn_q_norm.weight
+v8.k_norm 194135808 128 v.blk.8.attn_k_norm.weight
+v8.o_proj 194136064 2097152 v.blk.8.attn_out.weight
+v8.w13 196233216 10485760 v.blk.8.ffn_gate.weight v.blk.8.ffn_up.weight
+v8.w2 206718976 5242880 v.blk.8.ffn_down.weight
+v9.op_norm 211961856 2048 v.blk.9.ln1.weight
+v9.ffn_norm 211963904 2048 v.blk.9.ln2.weight
+v9.in_proj 211965952 6291456 v.blk.9.conv2d_in_proj.weight
+v9.conv_w 218257408 18432 v.blk.9.conv2d_spatial.weight
+v9.out_proj 218275840 2097152 v.blk.9.conv2d_out_proj.weight
+v9.w13 220372992 10485760 v.blk.9.ffn_gate.weight v.blk.9.ffn_up.weight
+v9.w2 230858752 5242880 v.blk.9.ffn_down.weight
+v10.op_norm 236101632 2048 v.blk.10.ln1.weight
+v10.ffn_norm 236103680 2048 v.blk.10.ln2.weight
+v10.qkv 236105728 4194304 v.blk.10.attn_q.weight v.blk.10.attn_k.weight v.blk.10.attn_v.weight
+v10.q_norm 240300032 128 v.blk.10.attn_q_norm.weight
+v10.k_norm 240300288 128 v.blk.10.attn_k_norm.weight
+v10.o_proj 240300544 2097152 v.blk.10.attn_out.weight
+v10.w13 242397696 10485760 v.blk.10.ffn_gate.weight v.blk.10.ffn_up.weight
+v10.w2 252883456 5242880 v.blk.10.ffn_down.weight
+v11.op_norm 258126336 2048 v.blk.11.ln1.weight
+v11.ffn_norm 258128384 2048 v.blk.11.ln2.weight
+v11.in_proj 258130432 6291456 v.blk.11.conv2d_in_proj.weight
+v11.conv_w 264421888 18432 v.blk.11.conv2d_spatial.weight
+v11.out_proj 264440320 2097152 v.blk.11.conv2d_out_proj.weight
+v11.w13 266537472 10485760 v.blk.11.ffn_gate.weight v.blk.11.ffn_up.weight
+v11.w2 277023232 5242880 v.blk.11.ffn_down.weight
+v12.op_norm 282266112 2048 v.blk.12.ln1.weight
+v12.ffn_norm 282268160 2048 v.blk.12.ln2.weight
+v12.qkv 282270208 4194304 v.blk.12.attn_q.weight v.blk.12.attn_k.weight v.blk.12.attn_v.weight
+v12.q_norm 286464512 128 v.blk.12.attn_q_norm.weight
+v12.k_norm 286464768 128 v.blk.12.attn_k_norm.weight
+v12.o_proj 286465024 2097152 v.blk.12.attn_out.weight
+v12.w13 288562176 10485760 v.blk.12.ffn_gate.weight v.blk.12.ffn_up.weight
+v12.w2 299047936 5242880 v.blk.12.ffn_down.weight
+v13.op_norm 304290816 2048 v.blk.13.ln1.weight
+v13.ffn_norm 304292864 2048 v.blk.13.ln2.weight
+v13.in_proj 304294912 6291456 v.blk.13.conv2d_in_proj.weight
+v13.conv_w 310586368 18432 v.blk.13.conv2d_spatial.weight
+v13.out_proj 310604800 2097152 v.blk.13.conv2d_out_proj.weight
+v13.w13 312701952 10485760 v.blk.13.ffn_gate.weight v.blk.13.ffn_up.weight
+v13.w2 323187712 5242880 v.blk.13.ffn_down.weight
+p.ln_w 328430592 2048 mm.input_norm.weight
+p.ln_b 328432640 2048 mm.input_norm.bias
+p.l1_w 328434688 33554432 mm.0.weight
+p.l1_b 361989120 8192 mm.0.bias
+p.l2_w 361997312 16777216 mm.2.weight
+p.l2_b 378774528 4096 mm.2.bias

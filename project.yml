@@ -1,0 +1,49 @@
+name: TurboChat
+options:
+  deploymentTarget:
+    iOS: "27.0"  # Liquid: the engine's shaders built for an iOS 26 target decode garbage on iOS 27
+targets:
+  TurboChat:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Core
+      - path: engine/lfm.mm
+      - path: engine/lfm.h
+      - path: engine/vision.h
+      - path: engine/lfm.metal
+      - path: Resources/tokenizer.bin
+        buildPhase: resources
+    postCompileScripts:
+      # vision.metal compiles at run time (its kernel names clash with lfm.metal's); the recipes keep their folders
+      - name: Copy engine resources
+        basedOnDependencyAnalysis: false
+        script: |
+          D="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          mkdir -p "$D/Recipes"
+          cp "$SRCROOT/engine/vision.metal" "$D/vision.metal"
+          cp -R "$SRCROOT/Resources/text" "$SRCROOT/Resources/vision" "$D/Recipes/"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.metesahin.turbochat
+        INFOPLIST_KEY_CFBundleDisplayName: Turbo Chat
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "2"
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        CODE_SIGN_ENTITLEMENTS: App/TurboChat.entitlements
+        SWIFT_VERSION: "5.0"
+        SWIFT_OBJC_BRIDGING_HEADER: App/Bridging.h
+        HEADER_SEARCH_PATHS: ["$(SRCROOT)/engine"]
+        CLANG_CXX_LANGUAGE_STANDARD: c++17
+        CLANG_ENABLE_OBJC_ARC: YES
+        GCC_OPTIMIZATION_LEVEL: "3"
+        OTHER_CPLUSPLUSFLAGS: ["$(inherited)", "-ffp-contract=off"]
+        GCC_PREPROCESSOR_DEFINITIONS: ["$(inherited)", "LFM_LIB=1"]
+        MTL_LANGUAGE_REVISION: Metal40
+        "EXCLUDED_SOURCE_FILE_NAMES[sdk=iphonesimulator*]": lfm.metal

@@ -1,0 +1,58 @@
+name: Build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build
+  cancel-in-progress: true
+jobs:
+  app:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Prepare
+        run: |
+          xcodebuild -version
+          scripts/fetch_engine.sh
+          bash scripts/install_xcodegen.sh
+          build/tools/xcodegen/bin/xcodegen generate
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+      - name: Build for iPad (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild -project TurboChat.xcodeproj -scheme TurboChat -configuration Release -destination generic/platform=iOS \
+            -derivedDataPath build/d CODE_SIGNING_ALLOWED=NO build > build/ios.log 2>&1 || { grep -E "error:|fatal" -A4 build/ios.log | head -120; tail -5 build/ios.log; exit 1; }
+          APP=build/d/Build/Products/Release-iphoneos/TurboChat.app
+          for f in default.metallib vision.metal tokenizer.bin Recipes/text/target.hdr Recipes/vision/tower.map; do test -s "$APP/$f" || { echo "missing $f"; exit 1; }; done
+          mkdir -p build/Payload && cp -R "$APP" build/Payload/ && (cd build && zip -qry TurboChat-unsigned.ipa Payload)
+          grep "warning:" build/ios.log | grep -v "engine/" | sort -u | head -20 || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ipa
+          path: build/TurboChat-unsigned.ipa
+          retention-days: 14
+      - name: Screenshots in the simulator
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          xcodebuild -project TurboChat.xcodeproj -scheme TurboChat -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/s CODE_SIGNING_ALLOWED=NO build > build/sim.log 2>&1 || { grep -E "error:" -A3 build/sim.log | head -40; exit 1; }
+          ID=$(xcrun simctl list devices available | grep -E "iPad Pro" | head -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" -b
+          xcrun simctl install "$ID" build/s/Build/Products/Debug-iphonesimulator/TurboChat.app
+          mkdir -p build/shots
+          shot() { xcrun simctl launch --terminate-running-process "$ID" com.metesahin.turbochat -demo $2; sleep 6; xcrun simctl io "$ID" screenshot "build/shots/$1.png"; }
+          shot chat ""; shot settings -settings; shot welcome -welcome
+          xcrun simctl ui "$ID" appearance dark; shot dark ""
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: screenshots
+          path: build/shots
+          if-no-files-found: warn

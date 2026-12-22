@@ -1,0 +1,348 @@
+diff --git a/lfm.h b/lfm.h
+index 36179b9..ec5516a 100644
+--- a/lfm.h
++++ b/lfm.h
+@@ -15,6 +15,7 @@ typedef struct {
+   int cycles, accepted;  // speculative decoding: verify cycles and the tokens they accepted
+   double gpu_ms;         // speculative decoding: the cycles' GPU time
+   double vision_ms;      // pictures: the vision tower's GPU time
++  int cached_tokens;     // lfm_chat: prompt tokens kept from the last prompt
+ } lfm_stats;
+ 
+ // A picture as lfm.py's picture() writes it: uint8 RGB [h][w][3], and the processor's grid hb x wb (multiples of 32).
+@@ -42,6 +43,16 @@ int lfm_generate(lfm_engine* e, const int* prompt, int n_prompt, const lfm_pictu
+ 
+ void lfm_close(lfm_engine* e);
+ 
++// As lfm_generate for a chat of any length up to ctx - 64: the prompt is read in chunks of lfm_open's max_prompt
++// tokens, and what it shares with the last lfm_chat prompt is not read again. The callbacks return 0 to stop.
++int lfm_chat(lfm_engine* e, const int* prompt, int n_prompt, const lfm_picture* pictures, int n_pictures, int n, int eos, int nodes,
++             float temp, int top_k, unsigned seed, float repeat_penalty, int (*on_prefill)(int done, int total, void* user),
++             int (*on_token)(int token, void* user), void* user, lfm_stats* stats, char* err, size_t err_len);
++
++void lfm_forget(lfm_engine* e);                          // the next lfm_chat reads its whole prompt
++void lfm_set_chunk(lfm_engine* e, int rows);            // prompt tokens read at once, 64 .. max_prompt
++void lfm_tune(lfm_engine* e, int prefetch, int spin);    // speed only: prefetch 0 .. 2, spin 0 / 1
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/lfm.mm b/lfm.mm
+index 3746519..805899c 100644
+--- a/lfm.mm
++++ b/lfm.mm
+@@ -181,6 +181,16 @@ struct Engine {
+ #else
+   size_t pf_budget[5] = {1u << 20, 6u << 20, 2u << 20, 0, 0};  // bytes: norm, attention, merge, rope, conv (measured)
+ #endif
++#if TARGET_OS_IPHONE
++  bool spin = false;
++#else
++  bool spin = true;
++#endif
++  void tune(int prefetch, bool spin_) {  // prefetch: 0 none, 1 half, 2 the M5 Max's budget
++    const size_t full[5] = {1u << 20, 6u << 20, 2u << 20, 0, 0};
++    for (int i = 0; i < 5; ++i) pf_budget[i] = prefetch <= 0 ? 0 : prefetch == 1 ? full[i] / 2 : full[i];
++    spin = spin_;
++  }
+   static PlanRange make_pf_range(const Model& mm, const std::string& w) {
+     return {w, mm.toff.at(w), size_t((kdim_n(mm, w) + 31) / 32) * (kdim(mm, w) / 64) * 1152};
+   }
+@@ -554,9 +564,9 @@ struct Engine {
+   // prefill ones. verify (M <= VMAX): the greedy token after every row goes to vout, the conv states are
+   // left for commit(); in a queued cycle (cyc) pos0 is the anchor in st. With a drafter, the residuals
+   // of the tap layers go to tap.
+-  void forward(id<MTLComputeCommandEncoder> e, int M, int pos0, bool verify = false) {
++  void forward(id<MTLComputeCommandEncoder> e, int M, int pos0, bool verify = false, bool with_head = true) {
+     forward_prep(M, verify);
+-    forward_body(e, M, pos0, verify);
++    forward_body(e, M, pos0, verify, with_head);
+   }
+   void forward_prep(int M, bool verify) {
+     pf_on = verify || (M == 1 && m.wq);
+@@ -575,7 +585,7 @@ struct Engine {
+     set(e, "embed_rows", {{emb_rows, 0}, {emb_feat, 0}, {h, 0}}, dims(0, 0, pos0, M));
+     go(e, MTLSizeMake(m.H / 256, n_emb, 1), MTLSizeMake(256, 1, 1));
+   }
+-  void forward_body(id<MTLComputeCommandEncoder> e, int M, int pos0, bool verify) {
++  void forward_body(id<MTLComputeCommandEncoder> e, int M, int pos0, bool verify, bool with_head = true) {
+     const int H = m.H, D = m.D;
+     Dims de = dims(0, 0, pos0, M);
+     de.dyn = cyc && verify;
+@@ -653,6 +663,7 @@ struct Engine {
+                tap_i < int(taps.size()) ? tap_i : -1);
+     }
+     head_pos0 = pos0;
++    if (!with_head) return;
+     if (verify) head(e, 0, M, 0, true);
+     else head(e, size_t(M - 1) * H * 2, 1, pos0 + M - 1, false);
+   }
+@@ -1009,6 +1020,9 @@ static void set_decoding(Engine& eng, int nodes, float temp, int top_k, unsigned
+ 
+ // The prefill, then decoding to eos or n tokens; emit gets each token, the prefill's first. An engine runs one
+ // prompt after another: the conv states start empty, and everything else is rewritten from position 0.
++template <typename Emit>
++static void decode(Engine& eng, lfm_stats& r, int P, int n, int eos, Emit&& emit);
++
+ template <typename Emit>
+ static lfm_stats generate(Engine& eng, const std::vector<int>& prompt, int n, int eos, bool warmup, Emit&& emit) {
+   lfm_stats r = {};
+@@ -1025,11 +1039,23 @@ static lfm_stats generate(Engine& eng, const std::vector<int>& prompt, int n, in
+   check(eng.submit(P, 0));  // the prefill: its token is tokens[P]
+   const double t1 = now();
+   r.prefill_ms = (t1 - t0) * 1e3;
+-  emit(tok[P]);
++  if (eng.spec) {
++    eng.reset_block(tok[P]);
++    run_once(eng, [&](auto e) { eng.draft(e, P, 0, P, warmup ? Engine::CONTEXT | Engine::BLOCK : Engine::CONTEXT); });
++  }
++  decode(eng, r, P, n, eos, emit);
++  return r;
++}
++
++// Decoding after a prefill of P tokens (with a drafter: its context is in). emit gets every token, the prefill's
++// first; it returns false to stop.
++template <typename Emit>
++static void decode(Engine& eng, lfm_stats& r, int P, int n, int eos, Emit&& emit) {
++  int* tok = (int*)eng.tokens.contents;
++  bool go_on = emit(tok[P]);
+ 
+   if (eng.spec) {  // speculative decoding, two cycles queued on the GPU (spec_accept decides acceptance)
+     eng.reset_block(tok[P]);
+-    run_once(eng, [&](auto e) { eng.draft(e, P, 0, P, warmup ? Engine::CONTEXT | Engine::BLOCK : Engine::CONTEXT); });
+     int* sw = (int*)eng.st.contents;
+     memset(sw, 0, eng.st.length);
+     eng.write_sampling();
+@@ -1038,46 +1064,87 @@ static lfm_stats generate(Engine& eng, const std::vector<int>& prompt, int n, in
+     std::deque<id<MTLCommandBuffer>> queued;
+     int printed = 1, c_known = P;
+     double gpu = 0;
+-    bool stop = sw[ST_STOP];
++    bool stop = sw[ST_STOP] || !go_on;
+     const double t2 = now();
+     while (!stop) {
+       while (queued.size() < 2u) queued.push_back(eng.cycle(c_known + eng.vrows() * int(queued.size())));  // an anchor moves at most vrows()
+       id<MTLCommandBuffer> cb = queued.front();
+       queued.pop_front();
+-#if TARGET_OS_IPHONE
+-      [cb waitUntilCompleted];  // a spinning core takes power from the phone's GPU: up to 3% slower and 4 C hotter
+-#else
+-      while (cb.status < MTLCommandBufferStatusCompleted) {}  // spin: a blocking wait wakes up late
+-#endif
++      if (eng.spin) while (cb.status < MTLCommandBufferStatusCompleted) {}  // a blocking wait wakes up late
++      else [cb waitUntilCompleted];  // a spinning core takes power from the GPU: which is faster depends on the device
+       check(cb);
+       gpu += cb.GPUEndTime - cb.GPUStartTime;
+-      for (; printed < sw[ST_DONE]; ++printed) emit(tok[P + printed]);
+-      stop = sw[ST_STOP], c_known = sw[ST_ANCHOR];
++      for (const int d = sw[ST_DONE]; printed < d && go_on; ++printed) go_on = emit(tok[P + printed]);
++      stop = sw[ST_STOP] || !go_on, c_known = sw[ST_ANCHOR];
+     }
+     const double t3 = now();
+     for (id<MTLCommandBuffer> cb : queued) check(cb);  // cycles queued after the stop leave the state alone
+-    r.tokens = sw[ST_DONE], r.decode_ms = (t3 - t2) * 1e3;
++    r.tokens = printed, r.decode_ms = (t3 - t2) * 1e3;
+     r.cycles = sw[ST_CYCLES], r.accepted = sw[ST_ACCEPTED], r.gpu_ms = gpu * 1e3;
+-    return r;
++    return;
+   }
+ 
+   // Decode: two steps queued ahead; step s turns token P + s into P + s + 1.
+   int done = 1;
+   std::vector<id<MTLCommandBuffer>> inflight;
+   const double t2 = now();
+-  if (tok[P] != eos)
++  if (tok[P] != eos && go_on)
+     for (int s = 0; s < n - 1 || !inflight.empty();) {
+       while (s < n - 1 && inflight.size() < 2u) inflight.push_back(eng.submit(1, P + s++));
+       check(inflight.front());
+       inflight.erase(inflight.begin());
+       const int t = tok[P + done];
+       ++done;
+-      emit(t);
+-      if (t == eos) break;
++      if (!emit(t) || t == eos) break;
+     }
+   const double t3 = now();
+   for (auto& cb : inflight) check(cb);
+   r.tokens = done, r.decode_ms = (t3 - t2) * 1e3;
++}
++
++// ------------------------------------------------------------------ a chat's prompts
++// What the K / V caches hold, and the conv states at a few positions in it. A prompt that starts like the last one
++// goes on from the last such position: only what is new is read. key: the token, or for a picture's rows a hash.
++struct ChatCache {
++  struct Snap { int pos; std::vector<char> conv; };
++  std::vector<uint64_t> keys;
++  std::deque<Snap> snaps;
++  void clear() { keys.clear(), snaps.clear(); }
++};
++
++// The prompt in chunks (memory for one chunk's activations, no command buffer of seconds), then the decode.
++// on_prefill(done, total) returns false to stop.
++template <typename Emit, typename Prefill>
++static lfm_stats chat(Engine& eng, ChatCache& c, const std::vector<int>& prompt, const std::vector<uint64_t>& keys, int start, int n,
++                      int eos, int chunk, Prefill&& on_prefill, Emit&& emit) {
++  lfm_stats r = {};
++  const int P = r.prompt_tokens = int(prompt.size());
++  const size_t cbytes = eng.cstate.length;
++  if (start) memcpy(eng.cstate.contents, c.snaps.back().conv.data(), cbytes);
++  else memset(eng.cstate.contents, 0, cbytes);
++  c.keys.resize(start);
++  memcpy(eng.tokens.contents, prompt.data(), size_t(P) * 4);
++  r.cached_tokens = start;
++  const double t0 = now();
++  for (int pos = start, k = 1; pos < P; ++k) {
++    int M = std::min(P - pos, pos >= 32768 ? std::min(chunk, 512) : chunk);
++    if (P - pos - M == 1) --M;  // no chunk of one row: a picture's rows need two or more
++    const bool last = pos + M == P;
++    run_once(eng, [&](auto e) {
++      eng.forward(e, M, pos, false, last);
++      if (eng.spec) eng.draft(e, M, pos, 0, Engine::CONTEXT);
++    });
++    c.keys.insert(c.keys.end(), keys.begin() + pos, keys.begin() + pos + M);
++    pos += M;
++    if (last || k % 4 == 0) {
++      const char* p = (const char*)eng.cstate.contents;
++      c.snaps.push_back({pos, std::vector<char>(p, p + cbytes)});
++      if (c.snaps.size() > 48) c.snaps.erase(c.snaps.begin() + 1 + (pos / 64) % 40);
++    }
++    if (!on_prefill(pos, P) && !last) return r;
++  }
++  r.prefill_ms = (now() - t0) * 1e3;
++  decode(eng, r, P, n, eos, emit);
+   return r;
+ }
+ 
+@@ -1124,6 +1191,8 @@ struct lfm_engine {
+   Engine eng;
+   int ctx, max_prompt;
+   std::unique_ptr<vis::Vision> vision;
++  ChatCache cache;
++  int chunk = std::max(max_prompt, 64);  // rows of a prompt read at once
+ };
+ 
+ static void fail(const std::exception& x, char* err, size_t err_len) {
+@@ -1170,6 +1239,7 @@ int lfm_generate(lfm_engine* e, const int* prompt, int n_prompt, const lfm_pictu
+         die("a prompt of 1 .. max_prompt tokens, and prompt + n + 64 <= ctx");
+       if (std::any_of(prompt, prompt + n_prompt, [&](int t) { return t < 0 || t >= e->eng.m.V; }))
+         die("a prompt token outside the vocabulary of " + std::to_string(e->eng.m.V));
++      e->cache.clear();  // (this writes over the caches from position 0)
+       e->eng.tree = e->eng.spec;
+       set_decoding(e->eng, nodes, temp, top_k, seed, repeat_penalty);  // (before the tower: bad settings fail first)
+       const std::vector<int> p(prompt, prompt + n_prompt);
+@@ -1190,7 +1260,7 @@ int lfm_generate(lfm_engine* e, const int* prompt, int n_prompt, const lfm_pictu
+         }
+         vision_ms = set_pictures(e->eng, *e->vision, p, pics);
+       }
+-      lfm_stats r = generate(e->eng, p, n, eos, warmup, [&](int t) { if (on_token) on_token(t, user); });
++      lfm_stats r = generate(e->eng, p, n, eos, warmup, [&](int t) { if (on_token) on_token(t, user); return true; });
+       r.vision_ms = vision_ms;
+       if (stats) *stats = r;
+       return 0;
+@@ -1203,6 +1273,96 @@ int lfm_generate(lfm_engine* e, const int* prompt, int n_prompt, const lfm_pictu
+ 
+ void lfm_close(lfm_engine* e) { delete e; }
+ 
++void lfm_tune(lfm_engine* e, int prefetch, int spin) { e->eng.tune(prefetch, spin != 0); }
++void lfm_forget(lfm_engine* e) { e->cache.clear(); }
++void lfm_set_chunk(lfm_engine* e, int rows) { e->chunk = std::clamp(rows, 64, std::max(e->max_prompt, 64)); }
++
++int lfm_chat(lfm_engine* e, const int* prompt, int n_prompt, const lfm_picture* pictures, int n_pictures, int n, int eos, int nodes,
++             float temp, int top_k, unsigned seed, float repeat_penalty, int (*on_prefill)(int, int, void*),
++             int (*on_token)(int, void*), void* user, lfm_stats* stats, char* err, size_t err_len) {
++  @autoreleasepool {
++    try {
++      if (!e || !prompt) die("lfm_chat: an engine and a prompt");
++      Engine& eng = e->eng;
++      id<MTLCommandBuffer> barrier = [eng.q commandBuffer];
++      [barrier commit];
++      [barrier waitUntilCompleted];
++      if (n_prompt < 2 || n < 1 || n_prompt > e->ctx - 64 - n) die("the chat is longer than the context");
++      if (std::any_of(prompt, prompt + n_prompt, [&](int t) { return t < 0 || t >= eng.m.V; })) die("a prompt token outside the vocabulary");
++      if (n_pictures < 0 || (n_pictures > 0 && (!pictures || !e->vision))) die("pictures need the vision model");
++      eng.tree = eng.spec;
++      set_decoding(eng, nodes, temp, top_k, seed, repeat_penalty);
++      eng.n_emb = 0, eng.emb_rows = nil, eng.emb_feat = nil;
++      const std::vector<int> p(prompt, prompt + n_prompt);
++      std::vector<uint64_t> keys(p.begin(), p.end());
++
++      // each picture's rows, and their keys
++      std::vector<int32_t> rows;
++      if (e->vision)
++        for (int i = 0; i < n_prompt; ++i) if (p[i] == e->vision->image_token) rows.push_back(i);
++      std::vector<size_t> first;
++      size_t at = 0;
++      for (int i = 0; i < n_pictures; ++i) {
++        const lfm_picture& s = pictures[i];
++        if (!s.rgb || s.w < 1 || s.h < 1 || s.w > 65536 || s.h > 65536 || s.hb < 32 || s.wb < 32 || s.hb % 32 || s.wb % 32 ||
++            size_t(s.hb) * s.wb > (size_t(1) << 26))
++          die("a picture of an unsupported size");
++        uint64_t f = 1469598103934665603ull ^ uint64_t(s.hb) << 32 ^ uint64_t(s.wb);
++        const size_t bytes = size_t(s.w) * s.h * 3;
++        for (size_t b = 0; b < bytes; b += 8) {
++          uint64_t v = 0;
++          memcpy(&v, s.rgb + b, std::min<size_t>(8, bytes - b));
++          f = (f ^ v) * 1099511628211ull, f ^= f >> 29;
++        }
++        first.push_back(at);
++        const size_t nr = size_t(s.hb / 32) * (s.wb / 32);
++        if (at + nr > rows.size()) die("pictures without their rows in the prompt");
++        for (size_t j = 0; j < nr; ++j) keys[rows[at + j]] = (f + j * 0x9E3779B97F4A7C15ull) | uint64_t(1) << 63;
++        at += nr;
++      }
++      if (at != rows.size()) die("rows in the prompt without their picture");
++
++      // where to go on from
++      ChatCache& c = e->cache;
++      const size_t most = std::min(c.keys.size(), size_t(n_prompt - 2));  // (two rows or more left to read)
++      size_t common = 0;
++      while (common < most && c.keys[common] == keys[common]) ++common;
++      while (!c.snaps.empty() && size_t(c.snaps.back().pos) > common) c.snaps.pop_back();
++      const int start = c.snaps.empty() ? 0 : c.snaps.back().pos;
++
++      double vision_ms = 0;
++      std::vector<vis::Pic> pics;
++      size_t from = rows.size();
++      for (int i = 0; i < n_pictures; ++i) {
++        const lfm_picture& s = pictures[i];
++        if (rows[first[i] + size_t(s.hb / 32) * (s.wb / 32) - 1] < start) continue;  // read already
++        from = std::min(from, first[i]);
++        vis::Pic v;
++        v.W = s.w, v.H = s.h, v.hb = s.hb, v.wb = s.wb, v.px.assign(s.rgb, s.rgb + size_t(s.w) * s.h * 3);
++        pics.push_back(std::move(v));
++      }
++      if (!pics.empty()) {
++        std::vector<const vis::Pic*> todo;
++        for (auto& v : pics) todo.push_back(&v);
++        vision_ms = e->vision->run(todo);
++        eng.emb_rows = [eng.dev newBufferWithBytes:rows.data() + from length:(rows.size() - from) * 4 options:MTLResourceStorageModeShared];
++        if (!eng.emb_rows) die("out of memory");
++        eng.emb_feat = e->vision->feats, eng.n_emb = int(rows.size() - from);
++      }
++      lfm_stats r = chat(eng, c, p, keys, start, n, eos, e->chunk,
++                         [&](int done, int total) { return !on_prefill || on_prefill(done, total, user); },
++                         [&](int t) { return !on_token || on_token(t, user); });
++      r.vision_ms = vision_ms;
++      if (stats) *stats = r;
++      return 0;
++    } catch (const std::exception& x) {
++      if (e) e->cache.clear();
++      fail(x, err, err_len);
++      return -1;
++    }
++  }
++}
++
+ // ------------------------------------------------------------------ the CLI
+ #ifndef LFM_LIB
+ int main(int argc, char** argv) try {
+@@ -1270,7 +1430,7 @@ int main(int argc, char** argv) try {
+         fprintf(stderr, "vision: %zu pictures, %d features in %.1f ms\n", pics.size(), eng.n_emb, vision_ms);
+       } catch (const std::exception& e) { die(e.what()); }
+     }
+-    report(generate(eng, prompt, n, eos, warmup, [](int t) { printf("%d\n", t), fflush(stdout); }), eng.spec);
++    report(generate(eng, prompt, n, eos, warmup, [](int t) { printf("%d\n", t), fflush(stdout); return true; }), eng.spec);
+     return 0;
+   }
+ } catch (const std::exception& x) {

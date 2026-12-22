@@ -1,0 +1,129 @@
+LFM1
+kind draft
+hidden 2048
+layers 5
+heads 16
+kv_heads 4
+head_dim 128
+intermediate 6144
+vocab 128000
+window 0
+eps 1e-05
+theta 1000000.0
+layer_types fffff
+block 16
+mask 124893
+taps 2,6,10,18,22
+arch dflash2
+conv_taps 2
+conv_group 16
+conv_layout tile8
+sel_rank 256
+sel_top_k 16
+draft_vocab 49152
+format int4
+group 32
+tensor fc 65536 10485760
+tensor fc.scales 10551296 1310720
+tensor hidden_norm 11862016 4096
+tensor final_norm 11866112 4096
+tensor sel_h 11870208 262144
+tensor sel_h.scales 12132352 32768
+tensor sel_pred 12165120 65536000
+tensor sel_succ 77701120 25165824
+tensor L0.in_norm 102866944 4096
+tensor L0.post_norm 102871040 4096
+tensor L0.qkv 102875136 3145728
+tensor L0.qkv.scales 106020864 393216
+tensor L0.q_norm 106414080 256
+tensor L0.k_norm 106414336 256
+tensor L0.o_proj 106414592 2097152
+tensor L0.o_proj.scales 108511744 262144
+tensor L0.w13 108773888 12582912
+tensor L0.w13.scales 121356800 1572864
+tensor L0.w2 122929664 6291456
+tensor L0.w2.scales 129221120 786432
+tensor L0.aconv 130007552 524288
+tensor L0.aconv.scales 130531840 65536
+tensor L0.aconv_base 130597376 16384
+tensor L0.mconv 130613760 524288
+tensor L0.mconv.scales 131138048 65536
+tensor L0.mconv_base 131203584 16384
+tensor L1.in_norm 131219968 4096
+tensor L1.post_norm 131224064 4096
+tensor L1.qkv 131228160 3145728
+tensor L1.qkv.scales 134373888 393216
+tensor L1.q_norm 134767104 256
+tensor L1.k_norm 134767360 256
+tensor L1.o_proj 134767616 2097152
+tensor L1.o_proj.scales 136864768 262144
+tensor L1.w13 137126912 12582912
+tensor L1.w13.scales 149709824 1572864
+tensor L1.w2 151282688 6291456
+tensor L1.w2.scales 157574144 786432
+tensor L1.aconv 158360576 524288
+tensor L1.aconv.scales 158884864 65536
+tensor L1.aconv_base 158950400 16384
+tensor L1.mconv 158966784 524288
+tensor L1.mconv.scales 159491072 65536
+tensor L1.mconv_base 159556608 16384
+tensor L2.in_norm 159572992 4096
+tensor L2.post_norm 159577088 4096
+tensor L2.qkv 159581184 3145728
+tensor L2.qkv.scales 162726912 393216
+tensor L2.q_norm 163120128 256
+tensor L2.k_norm 163120384 256
+tensor L2.o_proj 163120640 2097152
+tensor L2.o_proj.scales 165217792 262144
+tensor L2.w13 165479936 12582912
+tensor L2.w13.scales 178062848 1572864
+tensor L2.w2 179635712 6291456
+tensor L2.w2.scales 185927168 786432
+tensor L2.aconv 186713600 524288
+tensor L2.aconv.scales 187237888 65536
+tensor L2.aconv_base 187303424 16384
+tensor L2.mconv 187319808 524288
+tensor L2.mconv.scales 187844096 65536
+tensor L2.mconv_base 187909632 16384
+tensor L3.in_norm 187926016 4096
+tensor L3.post_norm 187930112 4096
+tensor L3.qkv 187934208 3145728
+tensor L3.qkv.scales 191079936 393216
+tensor L3.q_norm 191473152 256
+tensor L3.k_norm 191473408 256
+tensor L3.o_proj 191473664 2097152
+tensor L3.o_proj.scales 193570816 262144
+tensor L3.w13 193832960 12582912
+tensor L3.w13.scales 206415872 1572864
+tensor L3.w2 207988736 6291456
+tensor L3.w2.scales 214280192 786432
+tensor L3.aconv 215066624 524288
+tensor L3.aconv.scales 215590912 65536
+tensor L3.aconv_base 215656448 16384
+tensor L3.mconv 215672832 524288
+tensor L3.mconv.scales 216197120 65536
+tensor L3.mconv_base 216262656 16384
+tensor L4.in_norm 216279040 4096
+tensor L4.post_norm 216283136 4096
+tensor L4.qkv 216287232 3145728
+tensor L4.qkv.scales 219432960 393216
+tensor L4.q_norm 219826176 256
+tensor L4.k_norm 219826432 256
+tensor L4.o_proj 219826688 2097152
+tensor L4.o_proj.scales 221923840 262144
+tensor L4.w13 222185984 12582912
+tensor L4.w13.scales 234768896 1572864
+tensor L4.w2 236341760 6291456
+tensor L4.w2.scales 242633216 786432
+tensor L4.aconv 243419648 524288
+tensor L4.aconv.scales 243943936 65536
+tensor L4.aconv_base 244009472 16384
+tensor L4.mconv 244025856 524288
+tensor L4.mconv.scales 244550144 65536
+tensor L4.mconv_base 244615680 16384
+tensor ctx_kv 244632064 5242880
+tensor ctx_kv.scales 249874944 655360
+tensor lm_head 250530304 50331648
+tensor lm_head.scales 300861952 6291456
+tensor dvocab 307153408 196608
+end
